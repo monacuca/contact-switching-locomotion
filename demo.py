@@ -1,6 +1,4 @@
-"""Run the source exercise numerically, or use --symbolic for exact results."""
-
-import argparse
+"""Run numeric calculations from the source exercise."""
 
 import numpy as np
 
@@ -11,46 +9,27 @@ from locomotion_helpers import (
 )
 
 
-def source_setup(symbolic=False):
+def source_setup():
     """Original poses and body velocities, with explicit frame names."""
-    if symbolic:
-        from locomotion_helpers import _sp
-        sp = _sp()
-        pi, half, offset = sp.pi, sp.Rational(1, 2), sp.Rational(3, 8)
-    else:
-        pi, half, offset = np.pi, 0.5, 0.375
+    pi, half, offset = np.pi, 0.5, 0.375
     g_world_r = se2_matrix(1, 1, pi / 4)
     g_r_b = se2_matrix(half, -offset, 0)
     g_b_s = se2_matrix(3, -2, -pi / 2)
     g_world_s = forward_kinematics(g_world_r, g_r_b, g_b_s)
     return (g_world_r, g_world_s,
-            se2_velocity(1, 0, 2, symbolic=symbolic),
+            se2_velocity(1, 0, 2),
             se2_velocity(1, 0, -pi / 4))
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--symbolic", action="store_true", help="Use optional SymPy.")
-    args = parser.parse_args()
-    if args.symbolic:
-        from locomotion_helpers import _sp
-        try:
-            sp = _sp()
-        except ImportError as error:
-            parser.error(str(error))
-        pi = sp.pi
-    else:
-        pi = np.pi
-        np.set_printoptions(precision=6, suppress=True)
+    pi = np.pi
+    np.set_printoptions(precision=6, suppress=True)
 
     def show(label, value):
         print(f"\n{label}")
-        if args.symbolic:
-            sp.pprint(sp.simplify(value))
-        else:
-            print(value)
+        print(value)
 
-    g_r, g_s, xi_r, xi_s = source_setup(args.symbolic)
+    g_r, g_s, xi_r, xi_s = source_setup()
     show("Robot S pose from the original transform chain (x,y,theta):", se2_pose(g_s))
     show("Robot R pose after 1 second:", se2_pose(integrate_twist(g_r, xi_r)))
     show("Robot S pose after 1 second:", se2_pose(integrate_twist(g_s, xi_s)))
@@ -75,8 +54,7 @@ def main():
                               exp(-step, 0, 0), exp(0, 0, -step))
     show("Four-step motion's final pose:", se2_pose(loop))
     show("[forward,rotation] (small-loop displacement / step^2):",
-         lie_bracket(se2_velocity(1, 0, 0, symbolic=args.symbolic),
-                     se2_velocity(0, 0, 1, symbolic=args.symbolic)))
+         lie_bracket(se2_velocity(1, 0, 0), se2_velocity(0, 0, 1)))
 
 
 if __name__ == "__main__":
