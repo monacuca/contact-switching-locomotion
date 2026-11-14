@@ -65,16 +65,13 @@ def gait_arcs(alpha, r, samples=80):
     return arc_A1, arc_A2
 
 
-def plot_trajectory(t, alpha, r):
-    """Return separate figures for the trajectory and cumulative displacement."""
+def plot_trajectory(t, alpha, r, *, include_displacement=True):
+    """Return a trajectory figure and, optionally, a cumulative-displacement figure."""
     from fractions import Fraction
 
     import matplotlib.pyplot as plt
 
     poses = trajectory(t, alpha, r)
-    runs = np.arange(t + 1)
-    # Measure displacement relative to the initial position, including run 0.
-    displacement = poses[:, :2] - poses[0, :2]
 
     # Display common angles as fractions of pi using Matplotlib's math text.
     ratio = alpha / np.pi
@@ -91,36 +88,65 @@ def plot_trajectory(t, alpha, r):
 
     # Separate figures let each plot be exported as its own image.
     path_fig, path_ax = plt.subplots(figsize=(5, 5), layout="constrained")
-    displacement_fig, displacement_ax = plt.subplots(figsize=(5, 5), layout="constrained")
-    for fig in (path_fig, displacement_fig):
+    figures = [path_fig]
+    if include_displacement:
+        displacement_fig, displacement_ax = plt.subplots(figsize=(5, 5), layout="constrained")
+        figures.append(displacement_fig)
+    for fig in figures:
         fig.suptitle(rf"Contact switching: t={t}, r={r:g}, $\alpha={alpha_label}$")
 
     def direction_arrow(start, end, color):
         """Draw a small arrow pointing forward along a plotted segment."""
         path_ax.annotate("", xy=end, xytext=start, zorder=4,
                          arrowprops=dict(arrowstyle="->", color=color,
-                                         lw=1.5, mutation_scale=10,
+                                         lw=0.7, mutation_scale=7,
                                          shrinkA=0, shrinkB=0))
 
     # Place the same pair of body-frame arcs at the start of each cycle.
     arc_A1, arc_A2 = gait_arcs(alpha, r)
+    # Circle centers are the fixed contact points about which the body swings.
+    # Both pivots are expressed relative to the start of the complete cycle.
+    pivot_A1 = np.array([r * np.cos(alpha), -r * np.sin(alpha)])
+    pivot_A2 = np.array([-r * np.cos(alpha), -3 * r * np.sin(alpha)])
+    swings = ((arc_A1, pivot_A1, "red", r"$g_b$ (leg 1 swing)"),
+              (arc_A2, pivot_A2, "blue", r"$g_b$ (leg 2 swing)"))
     for cycle, pose in enumerate(poses[:-1]):
         g = lh.se2_matrix(*pose)
-        for arc, color, label in ((arc_A1, "red", "Leg 1"), (arc_A2, "blue", "Leg 2")):
+        # The contact switch lies between the full-cycle endpoints, where
+        # the first arc ends and the second begins. Draw a smaller body dot.
+        body_position = g[:2, :2] @ arc_A1[-1] + pose[:2]
+        path_ax.scatter(*body_position, color="black", s=7, zorder=5,
+                        label=r"$g_b$ (half cycle)" if cycle == 0 else None)
+        for leg, (arc, pivot, color, label) in enumerate(swings, start=1):
             world_arc = arc @ g[:2, :2].T + pose[:2]
             path_ax.plot(world_arc[:, 0], world_arc[:, 1], color=color,
+                         linestyle="--", linewidth=0.8,
                          label=label if cycle == 0 else None)
+
+            # Connect both ends of the swing to its pivot. The two radius-r
+            # legs form the zigzag through the large and small body markers.
+            world_pivot = g[:2, :2] @ pivot + pose[:2]
+            leg_lines = np.array([world_arc[0], world_pivot, world_arc[-1]])
+            path_ax.plot(leg_lines[:, 0], leg_lines[:, 1],
+                         color=color, linewidth=0.7, marker="o", markersize=3,
+                         markevery=[1], alpha=0.35, zorder=1.5,
+                         label=rf"Leg {leg} pivot ($r$)" if cycle == 0 else None)
+
+            # Mark the angle between the two leg positions at this pivot.
+            # A1 sweeps counterclockwise and A2 clockwise, each through 2*alpha.
+            start_radius = world_arc[0] - world_pivot
+            start_angle = np.arctan2(start_radius[1], start_radius[0])
+            sweep_angle = 2 * alpha if leg == 1 else -2 * alpha
+            angles = np.linspace(start_angle, start_angle + sweep_angle, 40)
+            angle_arc = world_pivot + 0.18 * abs(r) * np.column_stack((
+                np.cos(angles), np.sin(angles),
+            ))
+            path_ax.plot(angle_arc[:, 0], angle_arc[:, 1],
+                         color=color, linewidth=0.6, alpha=0.6)
             # A short segment near the arc's midpoint shows traversal direction.
             direction_arrow(world_arc[int(0.45 * len(world_arc))],
                             world_arc[int(0.55 * len(world_arc))], color)
 
-    # Connect completed cycles to show their net displacement alongside the arcs.
-    path_ax.plot(poses[:, 0], poses[:, 1], color="black", linestyle="--",
-                 linewidth=1.5, label=r"$g_b$ (traj)")
-    for start, end in zip(poses[:-1, :2], poses[1:, :2]):
-        # Point from each cycle endpoint toward the next, along the net motion.
-        step = end - start
-        direction_arrow(start + 0.45 * step, start + 0.55 * step, "black")
     path_ax.scatter(poses[:, 0], poses[:, 1], color="black", s=15,
                     zorder=3, label=r"$g_b$")
     path_ax.scatter(*poses[0, :2], color="green", zorder=3, label=r"$g_b(t=0)$")
@@ -131,21 +157,82 @@ def plot_trajectory(t, alpha, r):
     path_ax.set(xlim=(-4, 4), ylim=(-30, 1))
     path_ax.set_aspect("equal", adjustable="box")
 
-    displacement_ax.plot(runs, displacement[:, 0], "o-", markersize=4, label="x displacement")
-    displacement_ax.plot(runs, displacement[:, 1], "o-", markersize=4, label="y displacement")
-    displacement_ax.set(title="Cumulative displacement", xlabel="Run number", ylabel="Displacement")
+    if include_displacement:
+        runs = np.arange(t + 1)
+        displacement = poses[:, :2] - poses[0, :2]
+        displacement_ax.plot(runs, displacement[:, 0], "o-", markersize=4, label="x displacement")
+        displacement_ax.plot(runs, displacement[:, 1], "o-", markersize=4, label="y displacement")
+        displacement_ax.set(title="Cumulative displacement", xlabel="Run number", ylabel="Displacement")
 
-    for ax in (path_ax, displacement_ax):
+    for fig in figures:
+        ax = fig.axes[0]
         ax.grid(True, linestyle=":", alpha=0.5)
         ax.legend(loc="upper left", bbox_to_anchor=(1.02, 1), borderaxespad=0)
 
-    return path_fig, displacement_fig
+    return tuple(figures)
+
+
+def plot_single_cycle(alpha, r=1):
+    """Show one cycle with its two alpha half-angles and each swing's arc length."""
+    fig, = plot_trajectory(1, alpha, r, include_displacement=False)
+    fig.set_size_inches(8, 5.5)
+    ax = fig.axes[0]
+    ax.set(title=r"One cycle of $g_b$", xlim=(-1.7 * r, 1.7 * r),
+           ylim=(-4 * r * np.sin(alpha) - 0.3 * r, 0.3 * r))
+
+    arc_A1, arc_A2 = gait_arcs(alpha, r)
+    swings = ((arc_A1, np.array([r * np.cos(alpha), -r * np.sin(alpha)]), "red", 1),
+              (arc_A2, np.array([-r * np.cos(alpha), -3 * r * np.sin(alpha)]), "blue", -1))
+    for leg, (arc, pivot, color, direction) in enumerate(swings, start=1):
+        start_radius = arc[0] - pivot
+        start_angle = np.arctan2(start_radius[1], start_radius[0])
+        middle_angle = start_angle + direction * alpha
+        bisector = np.array([np.cos(middle_angle), np.sin(middle_angle)])
+
+        # The middle radius splits the full 2*alpha swing into two alpha angles.
+        middle_body = pivot + r * bisector
+        ax.plot([pivot[0], middle_body[0]], [pivot[1], middle_body[1]],
+                color=color, linewidth=0.6, linestyle=":", alpha=0.45)
+        for fraction in (0.25, 0.75):
+            angle = start_angle + direction * 2 * alpha * fraction
+            position = pivot + 0.32 * r * np.array([np.cos(angle), np.sin(angle)])
+            ax.text(*position, r"$\alpha$", color=color, fontsize=9,
+                    ha="center", va="center")
+
+        # Match a short arc label on the curve to its formula in the legend.
+        position = pivot + 1.12 * r * bisector
+        ax.text(*position, rf"$L_{leg}$", color=color, fontsize=10,
+                ha="right" if leg == 1 else "left", va="center")
+        for line in ax.lines:
+            if line.get_label() == rf"$g_b$ (leg {leg} swing)":
+                line.set_label(rf"Leg {leg} arc: $L_{leg}=2r\alpha={2 * r * alpha:.3g}$")
+
+    # These are distances along the circular paths, rather than net translation.
+    fig.supxlabel(rf"Cycle arc length: $L_1+L_2=4r\alpha={4 * r * alpha:.3g}$",
+                  fontsize=10)
+    ax.legend(loc="upper left", bbox_to_anchor=(1.02, 1), borderaxespad=0, fontsize=9)
+    return fig
+
+
+def export_single_cycles():
+    """Export one radius-1 cycle for each requested shape amplitude."""
+    from pathlib import Path
+
+    import matplotlib.pyplot as plt
+
+    output_dir = Path(__file__).resolve().parent / "output" / "single_cycles"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    for denominator in (2, 4, 8):
+        fig = plot_single_cycle(np.pi / denominator, r=1)
+        output = output_dir / f"alpha_pi_{denominator}_single_cycle.png"
+        fig.savefig(output, dpi=150)
+        plt.close(fig)
+    print(f"Saved 3 single-cycle plots to {output_dir}")
 
 
 def export_parameter_sweep(t):
-    """Save both plots for each of the nine requested (alpha, r) pairs."""
+    """Save nine trajectories and one comparison of final displacement magnitudes."""
     from pathlib import Path
-    from zipfile import ZIP_DEFLATED, ZipFile
 
     import matplotlib.pyplot as plt
 
@@ -157,25 +244,48 @@ def export_parameter_sweep(t):
     # Use the same scale for every pair, including the largest displacement.
     # For t=5, alpha=pi/2, r=2, the final y position is -40.
     ymin = -4 * t * max(radii) * max(np.sin(alpha) for alpha in alphas.values())
-    files = []
-    for alpha_name, alpha in alphas.items():
-        for r in radii:
-            figures = plot_trajectory(t, alpha, r)
-            for fig, name in zip(figures, ("trajectory", "displacement")):
-                fig.axes[0].set_ylim(ymin, 1)
-                radius_name = f"{r:g}".replace(".", "p")
-                output = output_dir / f"alpha_{alpha_name}_r_{radius_name}_{name}.png"
-                fig.savefig(output, dpi=150)
-                files.append(output)
-                plt.close(fig)
+    final_displacements = np.zeros((len(alphas), len(radii)))
+    for alpha_index, (alpha_name, alpha) in enumerate(alphas.items()):
+        for radius_index, r in enumerate(radii):
+            fig, = plot_trajectory(t, alpha, r, include_displacement=False)
+            fig.axes[0].set(ylim=(ymin, 1), xlim=(-5, 5), xticks=(-5, 0, 5))
+            radius_name = f"{r:g}".replace(".", "p")
+            prefix = f"alpha_{alpha_name}_r_{radius_name}"
+            fig.savefig(output_dir / f"{prefix}_trajectory.png", dpi=150)
+            plt.close(fig)
 
-    # Bundle this run's images so the entire sweep is easy to download.
-    archive_path = output_dir.parent / "parameter_sweep.zip"
-    with ZipFile(archive_path, "w", compression=ZIP_DEFLATED) as archive:
-        for output in files:
-            archive.write(output, arcname=output.name)
-    print(f"Saved {len(files)} plots to {output_dir}")
-    print(f"Saved archive: {archive_path}")
+            # Displacement is the start-to-finish distance, not arc length.
+            poses = trajectory(t, alpha, r)
+            final_displacements[alpha_index, radius_index] = np.linalg.norm(
+                poses[-1, :2] - poses[0, :2]
+            )
+            # Remove the old per-pair displacement export that this replaces.
+            (output_dir / f"{prefix}_displacement.png").unlink(missing_ok=True)
+
+    # Compare all nine final results in one grouped bar chart.
+    fig, ax = plt.subplots(figsize=(7, 4.5), layout="constrained")
+    groups = np.arange(len(alphas))
+    width = 0.24
+    for radius_index, r in enumerate(radii):
+        bars = ax.bar(groups + (radius_index - 1) * width,
+                      final_displacements[:, radius_index], width,
+                      label=rf"$r={r:g}$")
+        ax.bar_label(bars, fmt="%.2f", padding=3, fontsize=8)
+    ax.set(title=rf"Final total displacement after $t={t}$ cycles",
+           xlabel=r"Shape amplitude $\alpha$",
+           ylabel=rf"Displacement $\|g_b(t={t}) - g_b(t=0)\|$",
+           xticks=groups,
+           xticklabels=[r"$\pi/2$", r"$\pi/4$", r"$\pi/8$"])
+    ax.margins(y=0.15)
+    ax.set_axisbelow(True)
+    ax.grid(axis="y", linestyle=":", alpha=0.5)
+    ax.legend(loc="upper left", bbox_to_anchor=(1.02, 1), borderaxespad=0)
+    summary = output_dir / "final_total_displacement.png"
+    fig.savefig(summary, dpi=150)
+    plt.close(fig)
+    print(f"Saved 9 trajectory plots to {output_dir}")
+    print(f"Saved displacement comparison: {summary}")
+    export_single_cycles()
 
 
 if __name__ == "__main__":
@@ -186,6 +296,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sweep", action="store_true", help="Export all nine parameter combinations.")
+    parser.add_argument("--single-cycles", action="store_true", help="Export three annotated radius-1 cycles.")
     args = parser.parse_args()
 
     # Change these three parameters to explore different numbers of cycles,
@@ -196,6 +307,8 @@ if __name__ == "__main__":
 
     if args.sweep:
         export_parameter_sweep(t)
+    elif args.single_cycles:
+        export_single_cycles()
     else:
         figures = plot_trajectory(t, alpha, r)
 
