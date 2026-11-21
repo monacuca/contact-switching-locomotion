@@ -43,7 +43,6 @@ def trajectory(t, alpha, r, g_initial=None):
 
     return np.array(poses)
 
-
 def gait_arcs(alpha, r, samples=80):
     """Return the two radius-r arcs of one cycle in the starting body frame."""
     # First contact: integrate -A1(phi, r) as phi goes from -alpha to alpha.
