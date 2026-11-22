@@ -3,30 +3,7 @@
 import numpy as np
 import contact_switching as cs
 
-
-'''
-def get_optimal_alpha(T_alpha, T_beta, r, sample):
-    """Return (maximum effectiveness, optimal alpha); sample is a radian step."""
-    if not np.isfinite(sample) or sample <= 0:
-        raise ValueError("sample must be a positive, finite radian step")
-    if T_alpha + T_beta <= 0:
-        raise ValueError("T_alpha + T_beta must be positive")
-
-    max_alpha = np.pi/2
-    min_alpha = -np.pi/2
-
-    max_e = None
-    max_a = None
-    for a in np.arange(min_alpha, max_alpha + sample, sample):
-        eff = (r*np.sin(a))/(T_alpha + T_beta)
-        if max_e is None or eff > max_e:
-            max_e = eff
-            max_a = a
-
-    return max_e, max_a
-
-'''
-
+#Outdated
 def get_optimal_alpha(r, T_alpha, T_beta, sample):
     max_alpha = np.pi/2
 
@@ -45,8 +22,7 @@ def get_optimal_alpha(r, T_alpha, T_beta, sample):
 
     return max_e[0], max_a, max_r
 
-
-
+#Outdated
 def plot_optimal_alpha(T_alpha, T_beta, r, sample):
     """Plot the maximizing alpha on y and maximum effectiveness on x."""
     import matplotlib.pyplot as plt
@@ -64,34 +40,9 @@ def plot_optimal_alpha(T_alpha, T_beta, r, sample):
     return fig, ax
 
 
-# def plot_optimal_alpha_vs_ratio(T_betas, T_alpha=1.0, r=1.0, sample=0.001):
-#     """Sweep T_alpha / T_beta by varying T_beta, holding T_alpha and r fixed."""
-#     import matplotlib.pyplot as plt
-
-#     T_betas = np.asarray(T_betas, dtype=float)
-#     T_betas = np.sort(T_betas)
-#     results = np.array([
-#         get_optimal_alpha(r=r, T_alpha=T_alpha, T_beta=T_beta, sample=sample)
-#         for T_beta in T_betas
-#     ])
-#     max_effectiveness, optimal_alphas, ratios = results.T
-
-#     fig, axes = plt.subplots(2, 1, sharex=True, figsize=(8, 7))
-#     axes[0].plot(ratios, optimal_alphas, color="tab:blue")
-#     axes[0].set(ylabel=r"Optimal $\alpha$ (rad)",
-#                 ylim=(0.6, 1.3),
-#                 yticks=[0.8, 1.0, 1.2])
-#     axes[1].plot(ratios, max_effectiveness, color="tab:orange")
-#     axes[1].set(xlabel=r"Time ratio $T_\alpha / T_\beta$",
-#                 ylabel="Maximum effectiveness")
-#     for ax in axes:
-#         ax.grid(True, linestyle=":", alpha=0.5)
-#     fig.suptitle(rf"$T_\alpha={T_alpha:g}$, $r={r:g}$ (held fixed)")
-#     fig.tight_layout()
-#     return fig, axes
-
 def optimize_alphas(angles, ratios, r=1.0, motor_rate =  0.5 * 2 * np.pi):
     angles = np.asarray(angles, dtype=float)
+    ratios = np.asarray(ratios, dtype=float)
 
     maxes = []
     T_alpha_ref = (np.pi/2)/motor_rate
@@ -129,6 +80,14 @@ def plot_optimal_alpha_vs_ratio(angles, ratios, r=1.0, motor_rate= 0.5 * 2 * np.
     fig.tight_layout()
     return fig, axes
 
+def plot_optimal_trajectory(angles, ratio, r=1.0, motor_rate=0.5*2*np.pi, cycles=5):
+    results = optimize_alphas(angles, ratio, r=r, motor_rate=motor_rate)
+    results = results[np.argsort(results[:, 2])]
+    efficiency, optimal_alpha, optimal_ratio = results.T
+    fig, = cs.plot_trajectory(cycles, optimal_alpha[0], r, include_displacement=False, ylim=(-20,1))
+
+    return fig, efficiency, optimal_ratio, optimal_alpha
+
 if __name__ == "__main__":
     import argparse
     from pathlib import Path
@@ -138,6 +97,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--optimal-alpha", action="store_true",
                         help="Plot optimal alpha against maximum effectiveness using the values in code.")
+    parser.add_argument("--optimal-trajectory", action="store_true",
+                        help="Plot optimal trajectory for a given time ratio.")
     args = parser.parse_args()
 
     # Edit these values for the single-point plot or the ratio sweep.
@@ -149,6 +110,11 @@ if __name__ == "__main__":
     if args.optimal_alpha:
         fig, ax = plot_optimal_alpha(T_alpha, T_beta, r, sample)
         filename = "optimal_alpha.png"
+    elif args.optimal_trajectory:
+        ratio = np.array([0.8])
+        fig, efficiency, optimal_ratio, optimal_alpha = plot_optimal_trajectory(angles, ratio, r=r, motor_rate=motor_rate)
+        filename = "optimal_trajectory.png"
+        print(f"Ratio: {optimal_ratio[0]:.4g}, Optimal Alpha: {optimal_alpha[0]:.4g}, Maximum Efficiency: {efficiency[0]:.4g}")
     else:
         fig, axes = plot_optimal_alpha_vs_ratio(angles, ratios, r=r, motor_rate=motor_rate)
         filename = "optimal_alpha_vs_time_ratio.png"

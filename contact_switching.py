@@ -64,7 +64,7 @@ def gait_arcs(alpha, r, samples=80):
     return arc_A1, arc_A2
 
 
-def plot_trajectory(t, alpha, r, *, include_displacement=True):
+def plot_trajectory(t, alpha, r, *, include_displacement=True, ylim=(-30, 1), xlim=(-4, 4)):
     """Return a trajectory figure and, optionally, a cumulative-displacement figure."""
     from fractions import Fraction
 
@@ -153,7 +153,7 @@ def plot_trajectory(t, alpha, r, *, include_displacement=True):
                     zorder=3, label=rf"$g_b(t={t})$")
     path_ax.set(title=rf"Trajectory of $g_b$ (after $t={t}$ cycles)", xlabel="World x", ylabel="World y")
     # Fix the viewing window while keeping the radius-r arcs circular.
-    path_ax.set(xlim=(-4, 4), ylim=(-30, 1))
+    path_ax.set(xlim=xlim, ylim=ylim)
     path_ax.set_aspect("equal", adjustable="box")
 
     if include_displacement:
