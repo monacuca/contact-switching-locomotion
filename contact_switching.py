@@ -11,7 +11,7 @@ def A1(alpha, r):
 
 def A2(alpha, r):
     """Second local connection, opposite to the first."""
-    return lh._matrix([[r * np.sin(alpha)], [-r * np.cos(alpha)]])
+    return lh._matrix([[-r * np.sin(alpha + np.pi)], [r * np.cos(alpha + np.pi)]])
 
 
 # Net displacement for a single gait cycle
