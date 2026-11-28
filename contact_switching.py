@@ -2,7 +2,7 @@
 
 import numpy as np
 import locomotion_helpers as lh
-
+from scipy.integrate import quad_vec
 
 def A1(alpha, r):
     """First local connection as a 2D column; alpha is in radians."""
@@ -15,10 +15,16 @@ def A2(alpha, r):
 
 
 # Net displacement for a single gait cycle
+# def z(alpha, r):
+#     """Net body displacement for one cycle: (0, -4*r*sin(alpha))."""
+#     integral_A1 = lh._matrix([[0], [2 * r * np.sin(alpha)]])
+#     integral_A2 = lh._matrix([[0], [-2 * r * np.sin(alpha)]])
+#     return -(integral_A1 - integral_A2)
+
+#Updated integration implementation - no change in results
 def z(alpha, r):
-    """Net body displacement for one cycle: (0, -4*r*sin(alpha))."""
-    integral_A1 = lh._matrix([[0], [2 * r * np.sin(alpha)]])
-    integral_A2 = lh._matrix([[0], [-2 * r * np.sin(alpha)]])
+    integral_A1, error1 = quad_vec(A1, -alpha, alpha, args=(r,))
+    integral_A2, error2 = quad_vec(A2, -alpha, alpha, args=(r,))
     return -(integral_A1 - integral_A2)
 
 def apply_displacement_to_pose(g, alpha, r):
