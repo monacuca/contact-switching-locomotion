@@ -7,7 +7,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.collections import LineCollection
 from matplotlib.ticker import FormatStrFormatter
-from matplotlib.widgets import Button, TextBox
+from matplotlib.widgets import Button, Slider, TextBox
 
 from .kinematics import GaitKinematics
 
@@ -50,6 +50,9 @@ class GaitTool:
         self.clear_button = Button(self.fig.add_axes([.77, .15, .08, .045]), 'Clear')
         self.repeat_box = TextBox(self.fig.add_axes([.93, .15, .05, .045]), 'Repeats ', initial='1')
         self.animate_button = Button(self.fig.add_axes([.68, .08, .30, .045]), 'Animate')
+        self.speed_slider = Slider(self.fig.add_axes([.75, .035, .20, .02]),
+                                   'Speed', .25, 8, valinit=1, valstep=.25,
+                                   valfmt='%1.2f×')
         self.start_button.on_clicked(self.start)
         self.new_subgait_button.on_clicked(self.new_subgait)
         self.undo_button.on_clicked(self.undo)
@@ -415,8 +418,12 @@ class GaitTool:
         if self.animation_index >= len(self.model.trajectory):
             self.stop_animation(message='Animation finished. Continue editing.')
             return False
-        self.draw(frame=self.animation_index)
-        self.animation_index += 1
+        frame = int(self.animation_index)
+        self.draw(frame=frame)
+        last_frame = len(self.model.trajectory)-1
+        # Skip display frames at higher speeds, always showing the endpoint.
+        self.animation_index = (last_frame+1 if frame == last_frame else
+                                min(self.animation_index+self.speed_slider.val, last_frame))
         return True
 
     def stop_animation(self, redraw=True, message='Animation stopped. Continue editing.'):

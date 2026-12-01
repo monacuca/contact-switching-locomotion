@@ -77,11 +77,12 @@ class GaitKinematics:
                 second_leg = int(subgait.name_A2[1:])-1
                 if not np.isclose(angle, start, rtol=0, atol=1e-12):
                     # Independent loops may use different parameter ranges.
-                    # Show their new configuration without adding displacement
-                    # or claiming that a contact stays planted across the reset.
-                    points.append(pose[:2, 2][None, :].copy())
-                    angles.append(np.array([start]))
-                    contacts.append(np.array([-1]))
+                    # Animate the angle reset in place: n_legs defines no
+                    # displacement or planted contact between these loops.
+                    samples = max(32, int(min(2000, abs(start-angle)*24/np.pi))+1)
+                    points.append(np.repeat(pose[:2, 2][None, :], samples-1, axis=0))
+                    angles.append(np.linspace(angle, start, samples)[1:])
+                    contacts.append(np.full(samples-1, -1))
                 outward = self.arc(pose[:2, 2], first_leg, start, end)
                 returning = self.arc(outward[-1], second_leg, end, start)
                 pose = gait.apply_displacement_to_pose(
