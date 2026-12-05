@@ -32,10 +32,11 @@ def plot_displacement(alphas_n, alphas_p, r, subgaits):
         positions.append(g)
 
     fig, ax = plt.subplots()
+    colors = ('orange', 'red', 'blue')
     for i in range(len(positions)-1):
         x = [positions[i][0, 2], positions[i+1][0, 2]]
         y = [positions[i][1, 2], positions[i+1][1, 2]]
-        ax.plot(x, y, marker='o')
+        ax.plot(x, y, marker='o', color=colors[i % len(colors)])
     ax.set_aspect('equal')
     ax.set_xlabel('X position')
     ax.set_ylabel('Y position')
